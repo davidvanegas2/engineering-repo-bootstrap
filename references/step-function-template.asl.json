@@ -1,0 +1,46 @@
+{
+  "Comment": "ingestion_{{name}}_step_function - orchestration for {{name}} ingestion",
+  "StartAt": "ListPartitions",
+  "States": {
+    "ListPartitions": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "{{project_name}}-ingestion-{{name}}-list",
+        "Payload.$": "$"
+      },
+      "ResultSelector": {
+        "partitions.$": "$.Payload.partitions"
+      },
+      "Next": "ProcessPartitions"
+    },
+    "ProcessPartitions": {
+      "Type": "Map",
+      "ItemsPath": "$.partitions",
+      "MaxConcurrency": 5,
+      "Iterator": {
+        "StartAt": "ProcessPartition",
+        "States": {
+          "ProcessPartition": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Parameters": {
+              "FunctionName": "{{project_name}}-ingestion-{{name}}-process",
+              "Payload.$": "$"
+            },
+            "Retry": [
+              {
+                "ErrorEquals": ["States.TaskFailed"],
+                "IntervalSeconds": 5,
+                "MaxAttempts": 2,
+                "BackoffRate": 2.0
+              }
+            ],
+            "End": true
+          }
+        }
+      },
+      "End": true
+    }
+  }
+}
